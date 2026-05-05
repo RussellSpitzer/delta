@@ -105,11 +105,12 @@ object IcebergTransactionUtils
     var dataFileBuilder =
       convertFileAction(
         add, tablePath, partitionSpec, logicalToPhysicalPartitionNames, snapshot)
-        // Attempt to attach the number of records metric regardless of whether the Delta stats
-        // string is null/empty or not because this metric is required by Iceberg. If the number
-        // of records is both unavailable here and unavailable in the Delta stats, Iceberg will
-        // throw an exception when building the data file.
-        .withRecordCount(add.numLogicalRecords.getOrElse(-1L))
+        // Iceberg's record count is position-oriented: it must reflect the total number of
+        // physical rows in the Parquet file, including rows masked by deletion vectors.
+        // This aligns with Delta's baseRowId assignment which reserves row ID space using
+        // numPhysicalRecords, and with Iceberg's row lineage where first_row_id + position
+        // must address every row in the file.
+        .withRecordCount(add.numPhysicalRecords.getOrElse(-1L))
 
     try {
       if (add.stats != null && add.stats.nonEmpty) {
@@ -133,7 +134,7 @@ object IcebergTransactionUtils
       snapshot: Snapshot): DataFile = {
     convertFileAction(
       remove, tablePath, partitionSpec, logicalToPhysicalPartitionNames, snapshot)
-      .withRecordCount(remove.numLogicalRecords.getOrElse(0L))
+      .withRecordCount(remove.numPhysicalRecords.getOrElse(0L))
       .build()
   }
 
